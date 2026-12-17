@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New account · PDS Admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/new-account.js"></script>
+</head>
+<body>
+<aside id="nav"></aside>
+<main>
+<p><a href="/admin/accounts">Accounts</a></p>
+<h1>New account</h1>
+<div id="notice" role="status"></div>
+<form id="create" class="stack">
+  <label for="name">Handle</label>
+  <div class="affix"><input id="name" required autocapitalize="none" autocomplete="off" spellcheck="false"><span id="domain"></span></div>
+  <label for="email">Email <small>optional, needed to reset a password by mail</small></label>
+  <input id="email" type="email" autocomplete="off">
+  <label for="password">Password <small>leave empty for a random one</small></label>
+  <input id="password" type="text" autocomplete="off" spellcheck="false">
+  <div><button class="primary">Create account</button></div>
+</form>
+</main>
+</body>
+</html>

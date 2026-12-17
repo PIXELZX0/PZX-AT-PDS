@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server · PDS Admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/server.js"></script>
+</head>
+<body>
+<aside id="nav"></aside>
+<main>
+<h1>Server</h1>
+<div id="notice" role="status"></div>
+<section><h2>Settings</h2><p>Set with environment variables. Restart the server to change them.</p><dl id="settings" class="facts"></dl></section>
+<section><h2>Storage</h2><dl id="storage" class="facts"></dl></section>
+<section class="action">
+  <div><h2>Handle DNS records</h2><p id="dns-text"></p></div>
+  <button id="dns">Publish again</button>
+</section>
+</main>
+</body>
+</html>

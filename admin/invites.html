@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invite codes · PDS Admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/invites.js"></script>
+</head>
+<body>
+<aside id="nav"></aside>
+<main>
+<h1>Invite codes</h1>
+<div id="notice" role="status"></div>
+<form id="create" class="row end">
+  <div><label for="uses">Uses</label><input id="uses" type="number" min="1" max="100000" value="1" required></div>
+  <div class="grow"><label for="for">For account <small>optional DID</small></label><input id="for" autocomplete="off" spellcheck="false" pattern="did:.+" title="A DID, like did:plc:abc123"></div>
+  <button class="primary">Create code</button>
+</form>
+<label class="check"><input id="all" type="checkbox"> Show used up and disabled codes</label>
+<div id="list"></div>
+</main>
+</body>
+</html>
