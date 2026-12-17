@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .
-RUN make PREFIX=/usr && make test
+RUN make -j4 PREFIX=/usr && make PREFIX=/usr test
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -13,9 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -r -d /pds pds && mkdir /pds && chown pds /pds
 COPY --from=build /src/pds /src/pdsadmin /usr/local/bin/
-# admin.html is optional; the glob keeps COPY from failing when it's absent
-COPY --from=build /src/admin.htm[l] /usr/local/share/pds/
-ENV PDS_DB=/pds/pds.sqlite PDS_ADMIN_HTML=/usr/local/share/pds/admin.html PDS_PORT=2583
+COPY --from=build /src/admin /usr/local/share/pds/admin
+ENV PDS_DB=/pds/pds.sqlite PDS_ADMIN_DIR=/usr/local/share/pds/admin PDS_PORT=2583
 USER pds
 WORKDIR /pds
 VOLUME /pds

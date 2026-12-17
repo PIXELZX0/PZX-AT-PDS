@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account · PDS Admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/account.js"></script>
+</head>
+<body>
+<aside id="nav"></aside>
+<main>
+<p><a href="/admin/accounts">Accounts</a></p>
+<h1 id="handle">Account</h1>
+<div id="notice" role="status"></div>
+<div id="detail" hidden>
+  <dl id="facts" class="facts"></dl>
+  <section class="action">
+    <div><h2>Reset password</h2><p>Sets a new random password and signs the account out everywhere.</p></div>
+    <button id="reset">Reset password</button>
+  </section>
+  <section class="action">
+    <div><h2 id="down-title"></h2><p id="down-text"></p></div>
+    <button id="down"></button>
+  </section>
+  <section class="action">
+    <div><h2>Delete account</h2><p>Removes the account with its records and files from this server. This can't be undone.</p></div>
+    <button id="delete" class="danger">Delete account</button>
+  </section>
+</div>
+</main>
+</body>
+</html>

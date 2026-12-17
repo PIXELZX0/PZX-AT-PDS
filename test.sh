@@ -60,6 +60,17 @@ get "com.atproto.repo.listRecords?repo=$DID&collection=app.bsky.feed.like&cursor
 get "com.atproto.repo.describeRepo?repo=$DID" | grep -q '"app.bsky.feed.like","app.bsky.feed.post"' || fail describeRepo
 post com.atproto.repo.deleteRecord "{\"repo\":\"$DID\",\"collection\":\"app.bsky.feed.post\",\"rkey\":\"$RK\"}" | grep -q commit || fail delete
 get "com.atproto.repo.getRecord?repo=$DID&collection=app.bsky.feed.post&rkey=$RK" | grep -q RecordNotFound || fail gone
+# applyWrites: several writes in one commit, or none of them
+aw() { post com.atproto.repo.applyWrites "{\"repo\":\"$DID\",\"writes\":[$1]$2}"; }
+w() { echo "{\"\$type\":\"com.atproto.repo.applyWrites#$1\",\"collection\":\"app.bsky.feed.repost\",\"rkey\":\"$2\"${3:+,\"value\":$3}}"; }
+reposts() { get "com.atproto.repo.listRecords?repo=$DID&collection=app.bsky.feed.repost&reverse=true" | python3 -c 'import json,sys; print(",".join(r["uri"].split("/")[-1]+str(r["value"]["i"]) for r in json.load(sys.stdin)["records"]))'; }
+aw "$(w create a '{"i":1}'),$(w create b '{"i":1}')" '' | grep -q 'applyWrites#createResult' || fail applyWrites
+aw "$(w update a '{"i":2}'),$(w delete b),$(w create c '{"i":3}')" '' | grep -q 'applyWrites#deleteResult' || fail applyWrites-mixed
+[ "$(reposts)" = a2,c3 ] || fail "applyWrites-state $(reposts)"
+aw "$(w delete a),$(w create c '{"i":9}')" '' | grep -q 'record already exists' || fail applyWrites-conflict
+aw "$(w delete a)" ',"swapCommit":"bafywrong"' | grep -q InvalidSwap || fail swapCommit
+[ "$(reposts)" = a2,c3 ] || fail "applyWrites-atomic $(reposts)"
+
 # sync: every write moves the signed head; getRepo serves it as a CAR
 H=$(get "com.atproto.sync.getLatestCommit?did=$DID" | field cid)
 case $H in bafyrei*) ;; *) fail "getLatestCommit $H";; esac
@@ -124,6 +135,28 @@ TOK= post com.atproto.server.resetPassword "{\"token\":\"$RT\",\"password\":\"pw
 TOK= post com.atproto.server.createSession '{"identifier":"a@x.io","password":"pw"}' | grep -q AuthenticationRequired || fail reset-oldpw
 TOK= post com.atproto.server.createSession '{"identifier":"a@x.io","password":"pw2"}' | grep -q accessJwt || fail reset-newpw
 
+# sessions: a password reset ends them all, logout ends one, refresh tokens rotate
+me() { curl -s -H "Authorization: Bearer $1" "$U/com.atproto.server.getSession"; }
+refresh() { TOK=$1 post com.atproto.server.refreshSession ''; }
+me "$TOK" | grep -q AuthenticationRequired || fail reset-keeps-access
+refresh "$REF" | grep -q ExpiredToken || fail reset-keeps-refresh
+L1=$(TOK= post com.atproto.server.createSession '{"identifier":"a@x.io","password":"pw2"}'); A1=$(echo "$L1" | field accessJwt); R1=$(echo "$L1" | field refreshJwt)
+A2=$(TOK= post com.atproto.server.createSession '{"identifier":"a@x.io","password":"pw2"}' | field accessJwt)
+N=$(refresh "$R1"); A3=$(echo "$N" | field accessJwt); R2=$(echo "$N" | field refreshJwt)
+[ -n "$R2" ] && [ "$R2" != "$R1" ] || fail "refresh-rotate $N"
+refresh "$R1" | grep -q accessJwt || fail refresh-grace
+python3 -c 'import sqlite3,sys; d=sqlite3.connect(sys.argv[1]); d.execute("UPDATE session SET prev_until=0"); d.commit()' "$DB"
+refresh "$R1" | grep -q ExpiredToken || fail refresh-replaced
+refresh "$R2" | grep -q accessJwt || fail refresh-current
+refresh "$A1" | grep -q ExpiredToken || fail access-as-refresh
+(TOK=$A1; post com.atproto.server.deleteSession '') | grep -q AuthenticationRequired || fail logout-access
+me "$A1" | grep -q alice.localhost || fail logout-early
+(TOK=$R2; post com.atproto.server.deleteSession '') | grep -q '^{}$' || fail logout
+for t in "$A1" "$A3"; do me "$t" | grep -q AuthenticationRequired || fail logout-access-alive; done
+refresh "$R2" | grep -q ExpiredToken || fail logout-refresh-alive
+curl -s -H "Authorization: Bearer $A1" "$U/app.bsky.feed.getTimeline" | grep -q AuthenticationRequired || fail logout-proxy
+me "$A2" | grep -q alice.localhost || fail logout-other-session
+
 # PDS_REQUIRE_EMAIL_CONFIRMED: writes wait for a confirmed email (second server)
 P2=$((PORT+1)); D2=$(mktemp -d)
 PDS_PORT=$P2 PDS_DB=$D2/t.sqlite PDS_JWT_SECRET=t PDS_INVITE_REQUIRED=false PDS_REQUIRE_EMAIL_CONFIRMED=true ./pds 2>"$D2/log" &
@@ -161,19 +194,37 @@ login carol.localhost "$CPW" | grep -q AccountTakedown || fail takedown-login
 get "com.atproto.sync.getRepoStatus?did=$CDID" | grep -q '"status":"takendown"' || fail takedown-status
 get "com.atproto.repo.describeRepo?repo=$CDID" | grep -q RepoTakendown || fail takedown-read
 adm account untakedown "$CDID" | grep -q 'untaken down' || fail cli-untakedown
-login carol.localhost "$CPW" | grep -q accessJwt || fail untakedown-login
+CT=$(login carol.localhost "$CPW" | field accessJwt)
+me "$CT" | grep -q carol.localhost || fail untakedown-login
 NPW=$(adm account reset-password "$CDID" | sed -n 's/^New password: //p')
 login carol.localhost "$CPW" | grep -q AuthenticationRequired || fail old-password
+me "$CT" | grep -q AuthenticationRequired || fail admin-reset-keeps-session
 login carol.localhost "$NPW" | grep -q accessJwt || fail new-password
 echo n | adm account delete "$CDID" >/dev/null; adm account list | grep -q carol.localhost || fail delete-declined
 echo y | adm account delete "$CDID" | grep -q "$CDID deleted" || fail cli-delete
 adm account list | grep -q carol.localhost && fail delete-listed
 get "com.atproto.repo.describeRepo?repo=$CDID" | grep -q RepoNotFound || fail delete-gone
 adm help | grep -q 'reset-password <DID>' || fail cli-help
-# web admin panel + the invite routes it uses
+# web admin panel: pages, their assets, and the routes they use
 ADM="-u admin:adminpw"
-curl -s -D - -o /dev/null "http://localhost:$PORT/admin" | grep -qi "content-security-policy: default-src 'none'; script-src" || fail admin-page
-curl -s "http://localhost:$PORT/admin" | grep -q '<title>PDS Admin</title>' || fail admin-page-body
+curl -s -D - -o /dev/null "http://localhost:$PORT/admin" | grep -qi "content-security-policy: default-src 'none'; script-src 'self'; style-src 'self'" || fail admin-page
+for f in admin/*.html; do
+  n=$(basename "$f" .html); [ $n = index ] && u=/admin || u=/admin/$n
+  curl -s "http://localhost:$PORT$u" | cmp -s - "$f" || fail "admin-page $u"
+done
+curl -s -D - -o /dev/null "http://localhost:$PORT/admin/admin.js" | grep -qi 'content-type: text/javascript' || fail admin-js
+curl -s -D - -o /dev/null "http://localhost:$PORT/admin/admin.css" | grep -qi 'content-type: text/css' || fail admin-css
+for u in nope .. ../test.sh ..%2ftest.sh admin.json /index a/../index; do
+  [ "$(curl -s --path-as-is -o /dev/null -w '%{http_code}' "http://localhost:$PORT/admin/$u")" = 404 ] || fail "admin-path $u"
+done
+for r in listAccounts getServerInfo; do get com.pzx.admin.$r | grep -q AuthenticationRequired || fail "$r-noadmin"; done
+curl -s $ADM "$U/com.pzx.admin.getServerInfo" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["counts"]["accounts"]==1 and d["counts"]["records"]>0 and d["dbBytes"]>0 and d["settings"]["smtp"] is False and d["settings"]["jwtSecret"] is True' || fail getServerInfo
+adm account create zed@x.io zed.localhost >/dev/null
+la() { curl -s $ADM "$U/com.pzx.admin.listAccounts?$1" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(",".join(a["handle"].split(".")[0] for a in d["accounts"])+":"+d.get("cursor",""))'; }
+P=$(la limit=1); [ "${P%:*}" = zed ] || fail "listAccounts-first $P"
+[ "$(la "limit=2&cursor=${P#*:}")" = alice: ] || fail listAccounts-next
+[ "$(la q=ZED@x)" = zed: ] && [ "$(la "q=$DID")" = alice: ] && [ "$(la q=%25)" = : ] || fail listAccounts-search
+[ "$(la status=takendown)" = : ] && [ "$(la status=active)" = zed,alice: ] || fail listAccounts-status
 get com.atproto.admin.getInviteCodes | grep -q AuthenticationRequired || fail invites-noadmin
 curl -s $ADM "$U/com.atproto.admin.getInviteCodes" | grep -q "\"code\":\"$CODE\",\"available\":0" || fail invites-list
 C2=$(curl -s -X POST $ADM -H 'Content-Type: application/json' -d '{"useCount":5}' "$U/com.atproto.server.createInviteCode" | field code)

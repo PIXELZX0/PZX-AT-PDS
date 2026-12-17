@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accounts · PDS Admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/accounts.js"></script>
+</head>
+<body>
+<aside id="nav"></aside>
+<main>
+<header class="bar"><h1>Accounts</h1><a class="button primary" href="/admin/new-account">New account</a></header>
+<div id="notice" role="status"></div>
+<form id="filter" class="row" role="search">
+  <input id="q" type="search" placeholder="Handle, email or DID" aria-label="Search accounts">
+  <select id="status" aria-label="Status">
+    <option value="">Any status</option>
+    <option value="active">Active</option>
+    <option value="takendown">Taken down</option>
+  </select>
+  <button>Search</button>
+</form>
+<div id="list"></div>
+<p><button id="more" hidden>Load more</button></p>
+</main>
+</body>
+</html>
